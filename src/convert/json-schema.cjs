@@ -25,7 +25,10 @@
  *     become `* K => V` entries and `- *`; `unevaluatedProperties` and
  *     `unevaluatedItems` are worked out where it can be told from the
  *     schema alone;
- *   - references stay within the documents given: nothing is fetched.
+ *   - references stay within the documents given: nothing is fetched;
+ *   - a document named `.yaml` or `.yml` is read as YAML 1.2
+ *     (`Yaml`, `./yaml.cjs`, dextrin's design/yaml.md) to the same values
+ *     as the document in JSON.
  *
  * **JSON as it is read here** (`decodeJson`): an object is a `Map`, its
  * keys in the order written -- `JSON.parse` would move integer-like keys
@@ -51,6 +54,7 @@ const DXNStruct = require('../values/struct.cjs');
 const DXNRegex = require('../values/regex.cjs');
 const { dxnEquals } = require('../values/equality.cjs');
 const Format = require('../schema/format.cjs');
+const Yaml = require('./yaml.cjs');
 
 /** A refusal of the conversion: a schema that cannot be read. */
 class JsonSchemaError extends Error {
@@ -251,9 +255,12 @@ const BRANCH = '\u0000branch';
 /**
  * Converts `sources`, the first being the root, to a DXNS document.
  * `sources` is `[[where, schema], ...]` -- or one `[where, schema]` --
- * `schema` its JSON text or a value already parsed, `where` the path or
- * URI it came from, which relative references resolve against when it
- * has no `$id`.
+ * `schema` its text or a value already parsed (by `decodeJson`,
+ * `Yaml.decode` or `JSON.parse`), `where` the path or URI it came from,
+ * which relative references resolve against when it has no `$id`. Text
+ * from a source named `.yaml` or `.yml` is read as YAML (dextrin's
+ * design/yaml.md), any other as JSON; YAML text may also be bytes, which
+ * must be UTF-8.
  *
  * Options: `name`, the root's name (otherwise its `title`, otherwise
  * `Root`); `draft`, `'04'`, `'06'`, `'07'`, `'2019-09'` or `'2020-12'`
@@ -263,8 +270,9 @@ const BRANCH = '\u0000branch';
  * `format` and the content keywords in 2019-09 and 2020-12 too.
  *
  * Answers `{document, inexact}`. Throws a `JsonSchemaError` for a schema
- * that cannot be read: a reference to a document not given, an unknown
- * draft, a value that is no schema.
+ * that cannot be read: text that is no JSON or YAML (a YAML error says
+ * the line and the column, `order.yaml:3:7: why`), a reference to a
+ * document not given, an unknown draft, a value that is no schema.
  *
  * @param {Array<[string, unknown]> | [string, unknown]} sources
  * @param {{name?: string, draft?: string, mongo?: boolean, structs?: boolean, assertFormats?: boolean}} [opts]
@@ -276,18 +284,47 @@ function toDxns(sources, opts = {}) {
   if (list.length === 0) throw new JsonSchemaError('no schema given');
   /** @type {Array<[string, Json]>} */
   const docs = list.map(([where, schema]) => {
-    if (typeof schema === 'string') {
-      try {
-        return [where, decodeJson(schema)];
-      } catch (err) {
-        throw new JsonSchemaError(`${where}: ${/** @type {Error} */ (err).message}`);
-      }
+    if (typeof schema === 'string' || (schema instanceof Uint8Array && yamlSource(where))) {
+      return [where, decodeText(where, schema)];
     }
     // A map is JSON as `decodeJson` reads it; anything else was parsed
     // elsewhere, `JSON.parse`'s plain objects.
     return [where, schema instanceof Map ? /** @type {Json} */ (schema) : fromParsed(schema)];
   });
   return new Converter(docs, opts).run(opts);
+}
+
+/**
+ * Whether a source is YAML: its name ends in `.yaml` or `.yml` (the
+ * extension as the reference's `Path.extname` finds it).
+ * @param {string} where
+ */
+function yamlSource(where) {
+  if (where.endsWith('/')) return false;
+  const base = where.slice(where.lastIndexOf('/') + 1);
+  const dot = base.lastIndexOf('.');
+  const ext = dot > 0 ? base.slice(dot) : '';
+  return ext === '.yaml' || ext === '.yml';
+}
+
+// A source named .yaml or .yml is YAML (T675, design/yaml.md); any other,
+// JSON. Both answer the same shape. A YAML error says the line and the
+// column: `order.yaml:3:7: why`.
+/** @param {string} where @param {string | Uint8Array} text @returns {Json} */
+function decodeText(where, text) {
+  if (yamlSource(where)) {
+    try {
+      return /** @type {Json} */ (Yaml.decode(text));
+    } catch (err) {
+      if (err instanceof Yaml.YamlError) throw new JsonSchemaError(`${where}:${err.message}`);
+      throw err;
+    }
+  }
+  try {
+    return decodeJson(/** @type {string} */ (text));
+  } catch (err) {
+    throw new JsonSchemaError(`${where}: ${/** @type {Error} */ (err).message}`);
+  }
 }
 
 class Converter {

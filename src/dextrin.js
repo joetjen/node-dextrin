@@ -27,6 +27,7 @@ export const {
   SchemaTree,
   SchemaLayout,
   JsonSchema,
+  Yaml,
 } = dextrin;
 // Typed as the CommonJS one's: inferred, its declaration would name the
 // document module's typedefs where they are not in scope, and fail to

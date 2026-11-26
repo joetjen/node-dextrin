@@ -92,6 +92,23 @@ reference:
   lists, each with its reason; what it can't say exactly is reported,
   and `--strict` refuses it. `JsonSchema.decodeJson` reads JSON with its
   keys in the order written.
+- **JSON Schema written in YAML** (dextrin's design/yaml.md): `dextrin
+  from-json-schema` and `JsonSchema.toDxns` read a `.yaml` or `.yml`
+  schema, also under `--schemas`, to the same DXNS as the schema in
+  JSON, and a `$ref` may point from one to the other. `Yaml.decode` and
+  `Yaml.decodeAll` are Dextrin's own YAML 1.2 reader with the core
+  schema, as in the reference, depending on nothing: a mapping is a
+  `Map` with its keys in the order written, an integer a `bigint`, an
+  alias a copy of its node, and a refusal a `YamlError` saying its line
+  and column (`order.yaml:3:7: why` from the converter). It refuses what
+  JSON cannot say (a collection or alias as a key, `?` explicit keys,
+  tags beyond the core schema's, `.inf`, `.nan`, YAML 1.1's `<<` merge
+  key and `%YAML 1.1`), and passes the official yaml-test-suite
+  (data-2022-01-17, vendored in test/fixtures) but for the same 33
+  of 402 cases the reference lists, each with its reason. It never
+  throws but a `YamlError`: any text is read or refused with its
+  position, a tagged number ending in a line break (`!!int "12\n"`) and
+  an integer too large for `!!float` included.
 - **A regex reads PCRE's `\A`, `\z`, `\Z` and `\x{H}`**, and a property
   (`\p{...}`) in JavaScript's Unicode mode, as PCRE means them.
 - **Deprecation warnings** (DXNS.md §1b): `deprecated:` on a schema, one

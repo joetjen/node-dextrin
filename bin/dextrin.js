@@ -47,7 +47,7 @@ Commands:
   docs SCHEMAS [--out DIR] [--title TITLE]     Write HTML documentation for a directory of .dxns schemas
   from-json-schema SCHEMA... [--out FILE] [--name N] [--schemas DIR] [--draft D]
                    [--mongo] [--structs] [--assert-formats] [--strict]
-                                                Convert JSON Schema (and MongoDB's $jsonSchema) to DXNS
+                                                Convert JSON Schema (and MongoDB's $jsonSchema), in JSON or YAML, to DXNS
   from-typespec MAIN.tsp [--out DIR]           Convert TypeSpec to DXNS with @joetjen/dextrin-typespec (Node 22)
   gen-js SCHEMAS... --out DIR [--check]        Generate JavaScript classes (with .d.ts) that read and check every version of the schemas
   conformance REQUEST ANSWER                   Answer a Dextrin Conformance Suite request
@@ -295,7 +295,9 @@ function cmdFromTypespec(argv, runner = (cmd, args) => spawnSync(cmd, args, { st
 /**
  * `dextrin from-json-schema SCHEMA... [options]`: JSON Schema to DXNS, as
  * `mix dextrin.from_json_schema` converts it (dextrin's
- * design/json-schema.md). The first file is the root. A `$ref` to another
+ * design/json-schema.md), written in JSON or in YAML: a file named `.yaml`
+ * or `.yml` is read as YAML 1.2 with the core schema (`Yaml`, dextrin's
+ * design/yaml.md), any other as JSON. The first file is the root. A `$ref` to another
  * document is resolved among the files given and those under `--schemas
  * DIR`, by `$id` or by relative path; nothing is fetched. Whatever is not
  * exact is printed to standard error as `inexact: PATH: why`, and kept in
@@ -308,9 +310,11 @@ function cmdFromJsonSchema(argv) {
     options: ['out', 'name', 'draft', 'schemas']
   });
   if (positional.length === 0) throw new Error('usage: dextrin from-json-schema SCHEMA... [--out FILE] [options]');
-  const files = [...positional, ...jsonUnder(options.schemas, positional)];
-  /** @type {Array<[string, string]>} */
-  const sources = files.map((file) => [file, readFileSync(file, 'utf8')]);
+  const files = [...positional, ...schemasUnder(options.schemas, positional)];
+  // YAML is read as bytes, which the reader checks are UTF-8, as the
+  // reference's does; JSON as text.
+  /** @type {Array<[string, string | Uint8Array]>} */
+  const sources = files.map((file) => [file, YAML_FILE.test(file) ? readFileSync(file) : readFileSync(file, 'utf8')]);
   /** @type {{name?: string, draft?: string, mongo?: boolean, structs?: boolean, assertFormats?: boolean}} */
   const convertOpts = {};
   if (options.name !== undefined) convertOpts.name = options.name;
@@ -330,14 +334,18 @@ function cmdFromJsonSchema(argv) {
   }
 }
 
+/** A schema file written in YAML: its name ends in `.yaml` or `.yml`. */
+const YAML_FILE = /(?:^|\/)[^/]+\.ya?ml$/;
+
 /**
- * Every `.json` file under `dir`, sorted, but those given already.
+ * Every `.json`, `.yaml` and `.yml` file under `dir`, sorted, but those
+ * given already.
  * @param {string | undefined} dir @param {string[]} given @returns {string[]}
  */
-function jsonUnder(dir, given) {
+function schemasUnder(dir, given) {
   if (dir === undefined) return [];
   return /** @type {string[]} */ (readdirSync(dir, { recursive: true }))
-    .filter((file) => file.endsWith('.json'))
+    .filter((file) => file.endsWith('.json') || YAML_FILE.test(file))
     .map((file) => join(dir, file))
     .sort()
     .filter((file) => !given.includes(file));

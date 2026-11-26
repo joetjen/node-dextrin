@@ -217,7 +217,7 @@ dextrin decode data.dxnb [--out data.dxn]
 dextrin format data.dxn [--mode pretty|condense] [--in-place]   # pretty keeps comments
 dextrin compat old-schemas/ schemas/     # changed schemas need new versions
 dextrin check schemas/ [--extern NAMESPACE]... [--warnings-as-errors]
-dextrin from-json-schema schema.json [--out s.dxns] [--name Name] [--schemas DIR] [--draft D] [--mongo] [--structs] [--assert-formats] [--strict]
+dextrin from-json-schema schema.json|schema.yaml [--out s.dxns] [--name Name] [--schemas DIR] [--draft D] [--mongo] [--structs] [--assert-formats] [--strict]
 dextrin gen-js schemas/ --out src/schemas/ [--check]   # JS classes + .d.ts that read every version
 ```
 
