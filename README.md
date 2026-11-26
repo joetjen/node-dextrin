@@ -473,8 +473,8 @@ npx dextrin format data.dxn --mode pretty|condense [--in-place]
 npx dextrin validate data.dxn [--schema schema.dxns --as Name]
 npx dextrin compat old-schemas/ schemas/                            # changed schemas need new versions
 npx dextrin check schemas/ [--extern NAMESPACE]... [--warnings-as-errors]
-npx dextrin from-json-schema schema.json [--out s.dxns] [--name Name] [--schemas DIR] [--draft D] \
-  [--mongo] [--structs] [--assert-formats] [--strict]               # JSON Schema to DXNS
+npx dextrin from-json-schema schema.json|schema.yaml [--out s.dxns] [--name Name] [--schemas DIR] [--draft D] \
+  [--mongo] [--structs] [--assert-formats] [--strict]               # JSON Schema (JSON or YAML) to DXNS
 npx dextrin from-typespec main.tsp [--out schemas/]                 # TypeSpec to DXNS (Node 22)
 npx dextrin gen-js schemas/ --out src/schemas/ [--check]            # JavaScript classes (+ .d.ts) from DXNS
 ```
@@ -488,6 +488,16 @@ place it can't say exactly is printed to standard error as
 `inexact: PATH: why`; `--strict` fails on any. The JSON is read with its
 keys in the order written (`JSON.parse` would move integer-like keys
 first), so properties become fields in that order.
+
+A schema written in YAML converts as the same schema in JSON: a file
+named `.yaml` or `.yml` is read as YAML 1.2 with the core schema, by a
+reader of Dextrin's own (`Yaml.decode`, dextrin's design/yaml.md), keys
+again in the order written; `--schemas` finds `.yaml` and `.yml` files
+too, and a `$ref` may point from YAML to JSON and back. The reader
+refuses what JSON cannot say -- a collection or an alias as a key, `?`
+explicit keys, tags beyond the core schema's, `.inf` and `.nan`, YAML
+1.1's `<<` merge key, `%YAML 1.1` -- each with its file, line and
+column: `order.yaml:3:7: a key is written once in a mapping: "id"`.
 
 `from-typespec` runs TypeSpec's own compiler with this repository's
 second package, [`@joetjen/dextrin-typespec`](packages/dextrin-typespec),
